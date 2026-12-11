@@ -1,1 +1,2 @@
 d /var/lib/archrepo 0700 archrepo archrepo -
+d /etc/arch-repo-update 0700 archrepo archrepo -

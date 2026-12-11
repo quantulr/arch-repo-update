@@ -48,7 +48,7 @@ sudo install -m 755 target/release/arch-repo-update /usr/bin/arch-repo-update
 ```sh
 cd packaging
 makepkg -f --nodeps          # 本机 cargo/rustc 由 rustup 提供
-sudo pacman -U arch-repo-update-0.1.0-5-x86_64.pkg.tar.zst
+sudo pacman -U arch-repo-update-0.1.0-6-x86_64.pkg.tar.zst
 ```
 
 如果使用仓库中的 `cargo` 与 `rust` 包，可省略 `--nodeps`，或直接 `makepkg -si`。
@@ -72,8 +72,13 @@ PKGBUILD 使用 `source=()` 从当前检出构建，适合本地打包；发布�
 `archrepo` 的私钥受口令保护。创建一个仅 `archrepo` 可读的口令文件（第一行即口令）；下一步创建密钥时可直接引用它，之后的每次签名也通过 `--passphrase-file` 使用它：
 
 ```sh
-sudo install -d -o archrepo -g archrepo -m 700 /etc/arch-repo-update
 sudo -u archrepo bash -c 'IFS= read -rs -p "GPG 口令: " p; printf "%s\n" "$p" >/etc/arch-repo-update/passphrase; chmod 600 /etc/arch-repo-update/passphrase'
+```
+
+通过软件包安装时，`/etc/arch-repo-update` 已由 `tmpfiles.d` 自动创建为 `archrepo:archrepo`、权限 `0700`。若按上文直接安装裸二进制而未装软件包，请先手动创建该目录：
+
+```sh
+sudo install -d -o archrepo -g archrepo -m 700 /etc/arch-repo-update
 ```
 
 ### 2. 创建 GPG 密钥（手动）

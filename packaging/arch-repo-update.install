@@ -4,8 +4,7 @@ post_install() {
 
 本程序不会生成 GPG 密钥，首次使用前请为 archrepo 手动创建密钥并准备口令文件。
 
-1) 创建口令文件
-  sudo install -d -o archrepo -g archrepo -m 700 /etc/arch-repo-update
+1) 创建口令文件（目录已由 tmpfiles.d 自动创建）
   sudo -u archrepo bash -c 'IFS= read -rs -p "GPG 口令: " p; printf "%s\n" "$p" >/etc/arch-repo-update/passphrase; chmod 600 /etc/arch-repo-update/passphrase'
 
 2) 创建密钥（口令与上面一致；已有私钥可跳过）
