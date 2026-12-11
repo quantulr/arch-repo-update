@@ -1,0 +1,96 @@
+name: 构建并发布 Arch 软件包
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arch-package-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建并发布
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: archlinux:base-devel
+
+    steps:
+      # base-devel 镜像不包含 git，actions/checkout 依赖它。
+      - name: 安装构建工具
+        run: |
+          pacman -Syu --noconfirm --needed git rust github-cli
+
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 校验发布标签
+        id: tag
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source packaging/PKGBUILD
+          expected="v${pkgver}-${pkgrel}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            tag="$expected"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+          if [[ "$tag" != "$expected" ]]; then
+            echo "::error::标签 $tag 与 PKGBUILD 版本 $expected 不一致，请先更新 PKGBUILD 或改用正确标签。"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "发布标签：$tag"
+
+      # makepkg 拒绝以 root 运行。
+      - name: 创建非特权构建用户
+        run: |
+          useradd -m builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: 构建软件包
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          chown builder:builder "$GITHUB_WORKSPACE/dist"
+          cd packaging
+          runuser -u builder -- env HOME=/home/builder \
+            PKGDEST="$GITHUB_WORKSPACE/dist" \
+            makepkg -f --nodeps --noconfirm
+
+      - name: 生成校验和
+        working-directory: dist
+        run: |
+          sha256sum -- *.pkg.tar.zst > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: 上传 workflow 产物
+        uses: actions/upload-artifact@v7
+        with:
+          name: arch-repo-update-${{ steps.tag.outputs.tag }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: 发布 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.pkg.tar.zst dist/SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/*.pkg.tar.zst dist/SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$TAG" \
+              --generate-notes
+          fi

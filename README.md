@@ -48,7 +48,7 @@ sudo install -m 755 target/release/arch-repo-update /usr/bin/arch-repo-update
 ```sh
 cd packaging
 makepkg -f --nodeps          # 本机 cargo/rustc 由 rustup 提供
-sudo pacman -U arch-repo-update-0.1.0-6-x86_64.pkg.tar.zst
+sudo pacman -U arch-repo-update-0.1.0-7-x86_64.pkg.tar.zst
 ```
 
 如果使用仓库中的 `cargo` 与 `rust` 包，可省略 `--nodeps`，或直接 `makepkg -si`。
@@ -58,10 +58,24 @@ sudo pacman -U arch-repo-update-0.1.0-6-x86_64.pkg.tar.zst
 - `/usr/bin/arch-repo-update`
 - `/usr/lib/systemd/system/arch-repo-update.{service,timer}`
 - `/usr/lib/sysusers.d/arch-repo-update.conf`（创建 `archrepo` 用户）
-- `/usr/lib/tmpfiles.d/arch-repo-update.conf`（创建 `/var/lib/archrepo`）
+- `/usr/lib/tmpfiles.d/arch-repo-update.conf`（创建 `/var/lib/archrepo` 与 `/etc/arch-repo-update`）
 - 文档与许可证
 
 PKGBUILD 使用 `source=()` 从当前检出构建，适合本地打包；发布到公共仓库后建议改为固定 commit 或源码 tarball 的 `source`。
+
+### 自动构建与发布
+
+`.github/workflows/build-release.yml` 在 `archlinux:base-devel` 容器中运行 `makepkg`，并把生成的 `.pkg.tar.zst` 与 `SHA256SUMS` 附加到 GitHub Release。
+
+- 推送形如 `v<pkgver>-<pkgrel>` 的标签（当前为 `v0.1.0-7`）自动触发；标签必须与 `packaging/PKGBUILD` 的 `pkgver`/`pkgrel` 完全一致，否则 workflow 失败。
+- 也可在 Actions 页面手动触发：workflow 按当前 `PKGBUILD` 推导标签，在触发提交上创建 Release。
+- 构建产物同时上传为 workflow artifact；Release 已存在时覆盖上传资产，便于重跑。
+
+修改 `PKGBUILD` 后请同步 `.SRCINFO`：
+
+```sh
+cd packaging && makepkg --printsrcinfo > .SRCINFO
+```
 
 ## 首次配置
 
