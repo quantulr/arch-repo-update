@@ -2,13 +2,15 @@
 
 pkgname=arch-repo-update
 pkgver=0.1.0
-pkgrel=7
+pkgrel=8
 pkgdesc="Sync a pacman repository from the archlinux-repo release manifest and sign it"
 arch=('x86_64')
 url="https://github.com/quantulr/archlinux-repo"
 license=('MIT')
 depends=('glibc' 'gcc-libs' 'gnupg' 'pacman')
 makedepends=('cargo' 'rust')
+# lld 无法链接 GCC LTO 生成的 C 静态库（ring、zstd），rustc 1.100 起默认使用 lld。
+options=('!lto')
 install="${pkgname}.install"
 source=()
 sha256sums=()

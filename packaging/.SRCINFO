@@ -1,7 +1,7 @@
 pkgbase = arch-repo-update
 	pkgdesc = Sync a pacman repository from the archlinux-repo release manifest and sign it
 	pkgver = 0.1.0
-	pkgrel = 7
+	pkgrel = 8
 	url = https://github.com/quantulr/archlinux-repo
 	install = arch-repo-update.install
 	arch = x86_64
@@ -12,5 +12,6 @@ pkgbase = arch-repo-update
 	depends = gcc-libs
 	depends = gnupg
 	depends = pacman
+	options = !lto
 
 pkgname = arch-repo-update
