@@ -48,7 +48,7 @@ sudo install -m 755 target/release/arch-repo-update /usr/bin/arch-repo-update
 ```sh
 cd packaging
 makepkg -f --nodeps          # 本机 cargo/rustc 由 rustup 提供
-sudo pacman -U arch-repo-update-0.1.0-4-x86_64.pkg.tar.zst
+sudo pacman -U arch-repo-update-0.1.0-5-x86_64.pkg.tar.zst
 ```
 
 如果使用仓库中的 `cargo` 与 `rust` 包，可省略 `--nodeps`，或直接 `makepkg -si`。
@@ -65,16 +65,49 @@ PKGBUILD 使用 `source=()` 从当前检出构建，适合本地打包；发布�
 
 ## 首次配置
 
+首次使用前需要准备好签名用户（默认 `archrepo`）的 GPG 私钥与口令文件。**本工具不会生成 GPG 密钥**；密钥对必须手动创建。
+
 ### 1. GPG 口令文件
 
-`archrepo` 的私钥受口令保护。创建一个仅 `archrepo` 可读的口令文件（第一行即口令）：
+`archrepo` 的私钥受口令保护。创建一个仅 `archrepo` 可读的口令文件（第一行即口令）；下一步创建密钥时可直接引用它，之后的每次签名也通过 `--passphrase-file` 使用它：
 
 ```sh
 sudo install -d -o archrepo -g archrepo -m 700 /etc/arch-repo-update
 sudo -u archrepo bash -c 'IFS= read -rs -p "GPG 口令: " p; printf "%s\n" "$p" >/etc/arch-repo-update/passphrase; chmod 600 /etc/arch-repo-update/passphrase'
 ```
 
-### 2. 修正历史文件所有权（可选）
+### 2. 创建 GPG 密钥（手动）
+
+本工具只使用签名用户密钥环中已存在的私钥；若密钥环中没有私钥，程序会在启动时报“没有可用的私钥”并退出。默认 GPG 主目录是签名用户家目录下的 `.gnupg`（`archrepo` 对应 `/var/lib/archrepo/.gnupg`），也可用 `--gpg-home` 指向其他目录。
+
+以签名用户身份手动创建密钥，口令与上一步的口令文件保持一致：
+
+```sh
+# 交互式（推荐）
+sudo -u archrepo gpg --full-generate-key
+
+# 或非交互式：直接读取上一步的口令文件，生成仅用于签名的 RSA 4096 主钥
+sudo -u archrepo gpg --batch --pinentry-mode loopback \
+  --passphrase-file /etc/arch-repo-update/passphrase \
+  --quick-gen-key 'LAN Arch Repository <archrepo@localhost>' rsa4096 sign 0
+```
+
+确认私钥已存在：
+
+```sh
+sudo -u archrepo gpg --list-secret-keys
+```
+
+最后导出公钥供客户端导入，否则客户端无法校验本仓库的签名：
+
+```sh
+sudo -u archrepo gpg --armor --export > archrepo.asc
+# 客户端：
+# sudo pacman-key --add archrepo.asc
+# sudo pacman-key --lsign-key <指纹>
+```
+
+### 3. 修正历史文件所有权（可选）
 
 如果仓库中已有 root 所有的文件：
 
@@ -85,7 +118,7 @@ sudo arch-repo-update --fix-ownership
 
 `--fix-ownership` 会递归地把仓库目录内所有文件（不跟随符号链接）的所有者改为签名用户，需要 root。
 
-### 3. 试运行
+### 4. 试运行
 
 ```sh
 sudo arch-repo-update --dry-run --verbose
