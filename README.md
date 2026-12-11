@@ -117,13 +117,10 @@ sudo -u archrepo gpg --batch --pinentry-mode loopback \
 sudo -u archrepo gpg --list-secret-keys
 ```
 
-最后导出公钥供客户端导入，否则客户端无法校验本仓库的签名：
+最后导出公钥供客户端导入，否则客户端无法校验本仓库的签名。具体导入步骤见下文「客户端配置」：
 
 ```sh
 sudo -u archrepo gpg --armor --export > archrepo.asc
-# 客户端：
-# sudo pacman-key --add archrepo.asc
-# sudo pacman-key --lsign-key <指纹>
 ```
 
 ### 3. 修正历史文件所有权（可选）
@@ -171,6 +168,59 @@ systemctl list-timers arch-repo-update.timer
 sudo systemctl start arch-repo-update.service
 journalctl -u arch-repo-update.service -n 100
 ```
+
+## 客户端配置
+
+其他 Arch 设备使用本仓库前，需要先信任 `archrepo` 的签名公钥，再在 `pacman.conf` 中添加仓库。与 archlinuxcn 不同，本仓库的密钥没有 Arch 官方信任链签名，**必须手动导入并核对指纹**，不能跳过这一步。
+
+### 1. 导出并分发公钥
+
+在服务器上导出公钥：
+
+```sh
+sudo -u archrepo gpg --armor --output /tmp/archrepo.asc --export
+sudo -u archrepo gpg --fingerprint     # 记下主钥指纹
+```
+
+通过 `scp`、U 盘或 Web 目录把 `archrepo.asc` 传到客户端。
+
+### 2. 导入并本地信任
+
+```sh
+sudo pacman-key --add ./archrepo.asc
+sudo pacman-key --finger <指纹>       # 通过可信渠道核对，防止公钥被替换
+sudo pacman-key --lsign-key <指纹>    # 标记为本地信任
+```
+
+`--lsign-key` 不能省略：pacman 默认要求密钥已本地签名（`TrustedOnly`），未签名的密钥不能用于校验。不要用 `SigLevel = Optional TrustAll` 绕过校验。
+
+### 3. 添加仓库
+
+在 `/etc/pacman.conf` 末尾加入：
+
+```ini
+[ayaya]
+Server = http://<服务器地址>/repo/ayaya/os/x86_64
+SigLevel = Required DatabaseRequired
+```
+
+`Server` 的路径取决于 Web 服务器的站点根目录：若根目录是 `/srv/http`，使用 `/repo/ayaya/os/x86_64`；若根目录是 `/srv/http/repo`，使用 `/ayaya/os/x86_64`。可先用 curl 确认地址：
+
+```sh
+curl -I http://<服务器地址>/repo/ayaya/os/x86_64/ayaya.db.tar.zst
+```
+
+局域网内可以使用 HTTP：包与数据库都带分离签名，完整性由 pacman 校验；跨网络环境建议改用 HTTPS。
+
+### 4. 刷新并验证
+
+```sh
+sudo pacman -Syyu
+pacman -Sl ayaya
+sudo pacman -S <包名>
+```
+
+签名公钥更换后，需要在客户端重新导入并 `--lsign-key` 新指纹；同步工具会自动为仓库中的包补签。
 
 ## 参数
 
